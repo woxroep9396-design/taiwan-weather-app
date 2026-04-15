@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣城市氣象觀測站</title>
+    <style>
+        :root {
+            --primary-bg: linear-gradient(135deg, #74ebd5 0%, #9face6 100%);
+            --card-bg: rgba(255, 255, 255, 0.25);
+            --text-color: #333;
+        }
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background: var(--primary-bg);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: var(--text-color);
+        }
+        h1 {
+            color: #fff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+            margin-bottom: 10px;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+        }
+        /* 選擇器樣式 */
+        .city-selector {
+            width: 100%;
+            padding: 12px;
+            font-size: 18px;
+            border-radius: 10px;
+            border: none;
+            margin-bottom: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            outline: none;
+        }
+        /* 卡片共用樣式 (毛玻璃) */
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        /* 當前天氣區塊 */
+        .current-weather h2 { margin: 0 0 10px 0; font-size: 32px; }
+        .temp-main { font-size: 64px; font-weight: bold; margin: 10px 0; color: #fff; text-shadow: 1px 1px 5px rgba(0,0,0,0.2);}
+        .weather-desc { font-size: 24px; margin-bottom: 15px; }
+        .weather-details { display: flex; justify-content: space-around; font-size: 16px; }
+        .weather-icon { width: 100px; height: 100px; }
+        
+        /* 預報區塊 */
+        h3 { color: #fff; text-shadow: 1px 1px 3px rgba(0,0,0,0.2); }
+        .forecast-container {
+            display: flex;
+            overflow-x: auto;
+            gap: 15px;
+            padding-bottom: 10px;
+        }
+        .forecast-item {
+            min-width: 120px;
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 10px;
+            padding: 15px 10px;
+            text-align: center;
+        }
+        .forecast-item img { width: 60px; height: 60px; }
+        .forecast-time { font-size: 14px; margin-bottom: 5px; font-weight: bold; }
+        .forecast-temp { font-size: 18px; color: #2c3e50; font-weight: bold; }
+        
+        /* 捲軸美化 */
+        ::-webkit-scrollbar { height: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.5); border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <h1>⛅ 台灣城市氣象觀測站</h1>
+    
+    <div class="container">
+        <select id="citySelect" class="city-selector">
+            <option value="25.0330,121.5654">台北市</option>
+            <option value="25.0112,121.4653">新北市</option>
+            <option value="24.9936,121.3010">桃園市</option>
+            <option value="24.1477,120.6736">台中市</option>
+            <option value="22.9997,120.2270">台南市</option>
+            <option value="22.6273,120.3014">高雄市</option>
+            <option value="24.8138,120.9675">新竹市</option>
+            <option value="23.9756,121.6064">花蓮縣</option>
+        </select>
+
+        <div class="glass-card current-weather" id="currentWeatherDiv">
+            <h2>選擇城市以載入天氣</h2>
+            <p>讀取中...</p>
+        </div>
+
+        <h3>📅 未來 5 天預報 (每 3 小時)</h3>
+        <div class="glass-card">
+            <div class="forecast-container" id="forecastDiv">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        // 你的 OpenWeather API Key
+        const API_KEY = '39596c73782eacaa1293839dfd69a243';
+        
+        const citySelect = document.getElementById('citySelect');
+        const currentWeatherDiv = document.getElementById('currentWeatherDiv');
+        const forecastDiv = document.getElementById('forecastDiv');
+
+        // 監聽下拉選單變化
+        citySelect.addEventListener('change', (e) => {
+            const [lat, lon] = e.target.value.split(',');
+            const cityName = e.target.options[e.target.selectedIndex].text;
+            getWeather(lat, lon, cityName);
+        });
+
+        // 取得天氣資料的主函數
+        async function getWeather(lat, lon, cityName) {
+            try {
+                // 1. 取得當前天氣
+                const currentUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric&lang=zh_tw`;
+                const currentRes = await fetch(currentUrl);
+                const currentData = await currentRes.json();
+
+                // 2. 取得五天預報 (OpenWeather 的 5 day / 3 hour forecast)
+                const forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric&lang=zh_tw`;
+                const forecastRes = await fetch(forecastUrl);
+                const forecastData = await forecastRes.json();
+
+                renderCurrentWeather(currentData, cityName);
+                renderForecast(forecastData);
+
+            } catch (error) {
+                currentWeatherDiv.innerHTML = `<p style="color:red;">資料讀取失敗，請確認網路連線或 API Key 是否有效。</p>`;
+                console.error(error);
+            }
+        }
+
+        // 繪製當前天氣 UI
+        function renderCurrentWeather(data, cityName) {
+            const temp = Math.round(data.main.temp);
+            const feelsLike = Math.round(data.main.feels_like);
+            const humidity = data.main.humidity;
+            const desc = data.weather[0].description;
+            const iconCode = data.weather[0].icon;
+            const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@4x.png`;
+
+            currentWeatherDiv.innerHTML = `
+                <h2>${cityName}</h2>
+                <img src="${iconUrl}" alt="${desc}" class="weather-icon">
+                <div class="weather-desc">${desc}</div>
+                <div class="temp-main">${temp}°C</div>
+                <div class="weather-details">
+                    <span>體感溫度: ${feelsLike}°C</span>
+                    <span>濕度: ${humidity}%</span>
+                    <span>風速: ${data.wind.speed} m/s</span>
+                </div>
+            `;
+        }
+
+        // 繪製未來預報 UI
+        function renderForecast(data) {
+            forecastDiv.innerHTML = ''; // 清空舊資料
+            
+            // OpenWeather 的 forecast 是每 3 小時一筆，共 40 筆。
+            data.list.forEach(item => {
+                // 格式化時間 (MM/DD HH:mm)
+                const date = new Date(item.dt * 1000);
+                const timeStr = `${date.getMonth()+1}/${date.getDate()} ${date.getHours().toString().padStart(2, '0')}:00`;
+                
+                const temp = Math.round(item.main.temp);
+                const iconCode = item.weather[0].icon;
+                const iconUrl = `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
+
+                const forecastHtml = `
+                    <div class="forecast-item">
+                        <div class="forecast-time">${timeStr}</div>
+                        <img src="${iconUrl}" alt="weather icon">
+                        <div class="forecast-temp">${temp}°C</div>
+                        <div style="font-size:12px">${item.weather[0].description}</div>
+                    </div>
+                `;
+                forecastDiv.insertAdjacentHTML('beforeend', forecastHtml);
+            });
+        }
+
+        // 初始化：載入預設城市 (台北市) 的資料
+        const initialCoords = citySelect.value.split(',');
+        getWeather(initialCoords[0], initialCoords[1], '台北市');
+    </script>
+</body>
+</html>
